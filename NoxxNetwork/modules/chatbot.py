@@ -1,6 +1,11 @@
+import asyncio
 import difflib
+import os
 import random
 import re
+from collections import defaultdict, deque
+
+import requests
 
 from Abg.chat_status import adminsOnly
 
@@ -41,6 +46,54 @@ async def chaton_(_, m: Message):
         reply_markup=InlineKeyboardMarkup(CHATBOT_ON),
     )
     return
+
+
+AI_KEY = os.getenv("GEMINI_API_KEY")
+AI_MODEL = os.getenv("AI_MODEL", "gemini-3.5-flash-lite")
+AI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+history = defaultdict(lambda: deque(maxlen=8))  # har chat ki pichhli baatein
+
+
+def ask_ai(chat_id, bot_name, text):
+    if not AI_KEY:
+        print("AI error: .env mein GEMINI_API_KEY nahi hai")
+        return None
+    system = (
+        f"Tum {bot_name} ho, Telegram par ek friendly AI chat bot, ladki ke andaaz mein baat karti ho. "
+        "User ki bhasha mein (aam taur par Hinglish) 1-2 chhoti line mein seedha jawab do. "
+        "Gaali ya adult baatein nahi. Koi pooche ki tum insaan ho ya bot, to sach batao ki AI bot ho."
+    )
+    user = {"role": "user", "content": text}
+    messages = [{"role": "system", "content": system}, *history[chat_id], user]
+    try:
+        r = requests.post(
+            AI_URL,
+            headers={"Authorization": f"Bearer {AI_KEY}"},
+            json={"model": AI_MODEL, "messages": messages},
+            timeout=20,
+        )
+        if not r.ok:
+            print(f"AI error {r.status_code}: {r.text[:300]}")
+            return None
+        reply = r.json()["choices"][0]["message"]["content"].strip()[:4000]
+    except Exception as e:
+        print(f"AI error: {e}")
+        return None
+    history[chat_id].extend([user, {"role": "assistant", "content": reply}])
+    return reply
+
+
+async def get_reply(client, message, text):
+    """Pehle AI se, fail ho to database wala jawab"""
+    if message.sticker:
+        return find_reply(message.sticker.file_unique_id, is_sticker=True)
+    if not text:
+        return None
+    await client.send_chat_action(message.chat.id, ChatAction.TYPING)
+    reply = await asyncio.to_thread(ask_ai, message.chat.id, client.me.first_name, text)
+    if reply:
+        return reply, "none"
+    return find_reply(text)
 
 
 def clean(text):
@@ -131,14 +184,11 @@ async def chatbot_universal(client: Client, message: Message):
         if not direct and random.random() > chance:
             return
 
-    if message.sticker:
-        found = find_reply(message.sticker.file_unique_id, is_sticker=True)
-    else:
-        found = find_reply(re.sub(re.escape(mention), "", text, flags=re.I))
+    prompt = re.sub(re.escape(mention), "", text, flags=re.I).strip()
+    found = await get_reply(client, message, prompt or ("hi" if direct else ""))
     if not found and direct:
         found = random.choice(FALLBACK), "none"
     if found:
-        await client.send_chat_action(message.chat.id, ChatAction.TYPING)
         await send_reply(message, found)
 
 
@@ -149,11 +199,7 @@ async def chatbot_private(client: Client, message: Message):
     """Private mein hamesha jawab do"""
     if message.text and message.text.startswith(("!", "/", "?", "@", "#")):
         return
-    await client.send_chat_action(message.chat.id, ChatAction.TYPING)
-    if message.sticker:
-        found = find_reply(message.sticker.file_unique_id, is_sticker=True)
-    else:
-        found = find_reply(message.text)
+    found = await get_reply(client, message, message.text or "")
     await send_reply(message, found or (random.choice(FALLBACK), "none"))
 
 
