@@ -1,14 +1,14 @@
-from os import environ, getenv
+from os import getenv
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-API_ID = int(environ["API_ID"])
-API_HASH = environ["API_HASH"]
-BOT_TOKEN = environ["BOT_TOKEN"]
+API_ID = int(getenv("API_ID", 23270378))
+API_HASH = getenv("API_HASH", "1adf3dfe84699547757a5f2e4cb84d3a")
+BOT_TOKEN = getenv("BOT_TOKEN", None)
 OWNER_ID = int(getenv("OWNER_ID", 8765123117))
-MONGO_URL = environ["MONGO_URL"]
+MONGO_URL = getenv("MONGO_URL", "mongodb+srv://pusers:nycreation@nycreation.pd4klp1.mongodb.net/?retryWrites=true&w=majority&appName=NYCREATION")
 SUPPORT_GRP = getenv("SUPPORT_GRP", "ShrutiBotSupport")
 UPDATE_CHNL = getenv("UPDATE_CHNL", "ShrutiBots")
 OWNER_USERNAME = getenv("OWNER_USERNAME", "ll_Sexcy_James_ll")
