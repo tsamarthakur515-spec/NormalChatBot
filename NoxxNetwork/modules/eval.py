@@ -78,7 +78,7 @@ async def executor(client: NoxxBot, message: Message):
             [
                 [
                     InlineKeyboardButton(
-                        text="⏳", callback_data=f"runtime {t2-t1} Seconds",
+                        text="Runtime", callback_data=f"runtime {t2-t1} Seconds",
                     )
                 ]
             ]
@@ -97,10 +97,10 @@ async def executor(client: NoxxBot, message: Message):
             [
                 [
                     InlineKeyboardButton(
-                        text="⏳", callback_data=f"runtime {round(t2-t1, 3)} Seconds",
+                        text="Runtime", callback_data=f"runtime {round(t2-t1, 3)} Seconds",
                     ),
                     InlineKeyboardButton(
-                        text="🗑", callback_data=f"forceclose abc|{message.from_user.id}",
+                        text="Delete", callback_data=f"forceclose abc|{message.from_user.id}",
                     ),
                 ]
             ]
