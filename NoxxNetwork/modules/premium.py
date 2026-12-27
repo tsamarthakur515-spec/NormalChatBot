@@ -108,6 +108,14 @@ def convert(message, entities):
     return "".join(parts), result or None
 
 
+def write_quote(self, *args):
+    """Library quote ka purana code bhejti hai, isliye naya (0xF1CCAAAC) bhejo"""
+    return b"".join(n.to_bytes(4, "little") for n in (0xF1CCAAAC, 0, self.offset, self.length))
+
+
+raw.types.MessageEntityBlockquote.write = write_quote
+
+
 def add_quote(result):
     """Poore message ko quote box mein daalo (code block wale message chhod kar)"""
     message, entities = result["message"], result["entities"] or []
