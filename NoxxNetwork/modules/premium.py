@@ -108,6 +108,16 @@ def convert(message, entities):
     return "".join(parts), result or None
 
 
+def add_quote(result):
+    """Poore message ko quote box mein daalo (code block wale message chhod kar)"""
+    message, entities = result["message"], result["entities"] or []
+    skip = (raw.types.MessageEntityBlockquote, raw.types.MessageEntityPre)
+    if not message.strip() or any(isinstance(e, skip) for e in entities):
+        return result
+    quote = raw.types.MessageEntityBlockquote(offset=0, length=u16(message))
+    return {"message": message, "entities": [quote, *entities]}
+
+
 original_parse = NoxxBot.parser.parse
 
 
@@ -121,10 +131,10 @@ async def premium_parse(text, mode=None):
                 print(f"Emoji error: {e}")
             message, entities = convert(result["message"], result["entities"])
             if message.strip():
-                return {"message": message, "entities": entities}
+                result = {"message": message, "entities": entities}
     except Exception as e:
         print(f"Emoji error: {e}")
-    return result
+    return add_quote(result)
 
 
 NoxxBot.parser.parse = premium_parse
