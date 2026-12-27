@@ -120,9 +120,14 @@ def add_quote(result):
     """Poore message ko quote box mein daalo (code block wale message chhod kar)"""
     message, entities = result["message"], result["entities"] or []
     skip = (raw.types.MessageEntityBlockquote, raw.types.MessageEntityPre)
-    if not message.strip() or any(isinstance(e, skip) for e in entities):
+    if not message.strip():
+        print("DEBUG quote: skipped (empty message)")
+        return result
+    if any(isinstance(e, skip) for e in entities):
+        print("DEBUG quote: skipped (already has blockquote/pre)")
         return result
     quote = raw.types.MessageEntityBlockquote(offset=0, length=u16(message))
+    print(f"DEBUG quote: ADDED blockquote entity, offset=0 length={u16(message)}")
     return {"message": message, "entities": [quote, *entities]}
 
 
