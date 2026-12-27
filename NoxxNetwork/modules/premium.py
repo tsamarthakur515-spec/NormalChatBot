@@ -142,7 +142,11 @@ async def premium_parse(text, mode=None):
                 result = {"message": message, "entities": entities}
     except Exception as e:
         print(f"Emoji error: {e}")
-    return add_quote(result)
+    try:
+        result = add_quote(result)
+    except Exception as e:
+        print(f"Quote error: {e}")
+    return result
 
 
 NoxxBot.parser.parse = premium_parse
