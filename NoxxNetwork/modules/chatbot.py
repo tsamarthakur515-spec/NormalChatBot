@@ -4,6 +4,7 @@ import html
 import os
 import random
 import re
+import time
 from collections import defaultdict, deque
 
 import requests
@@ -50,17 +51,16 @@ async def chaton_(_, m: Message):
 
 
 AI_KEY = os.getenv("GEMINI_API_KEY")
-AI_MODEL = os.getenv("AI_MODEL", "gemini-helium")
+AI_MODEL = os.getenv("AI_MODEL", "gemini-3.5-flash-lite")
 AI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-# Sabse achha pehle; limit khatam ya error ho to agla
+# Fast model pehle; fail ho to agla
 AI_MODELS = list(dict.fromkeys([
     AI_MODEL,
-    "gemini-4-hydrogen",
-    "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemma-4-31b-it",
     "gemma-4-26b-a4b-it",
+    "gemma-4-31b-it",
 ]))
+cooldown = {}  # fail hua model 60 sec tak skip
 history = defaultdict(lambda: deque(maxlen=8))  # har chat ki pichhli baatein
 
 
@@ -80,7 +80,8 @@ def ask_ai(chat_id, bot_name, text):
     )
     user = {"role": "user", "content": text}
     messages = [{"role": "system", "content": system}, *history[chat_id], user]
-    for model in AI_MODELS:
+    ready = [m for m in AI_MODELS if cooldown.get(m, 0) < time.time()]
+    for model in ready or AI_MODELS[:1]:
         body = {"model": model, "messages": messages}
         if model in ("gemini-helium", "gemini-4-hydrogen"):
             body["reasoning_effort"] = "low"  # chat mein jaldi jawab
@@ -89,17 +90,19 @@ def ask_ai(chat_id, bot_name, text):
                 AI_URL,
                 headers={"Authorization": f"Bearer {AI_KEY}"},
                 json=body,
-                timeout=20,
+                timeout=8,
             )
             if not r.ok:
                 ai_error = f"{model} {r.status_code}: {r.text.replace(AI_KEY, '***')[:300]}"
                 print(f"AI error {ai_error}")
+                cooldown[model] = time.time() + 60
                 continue
             reply = r.json()["choices"][0]["message"]["content"]
             reply = re.sub(r"<thought>.*?</thought>", "", reply, flags=re.S).strip()[:4000]
         except Exception as e:
             ai_error = f"{model}: {str(e).replace(AI_KEY, '***')[:300]}"
             print(f"AI error: {ai_error}")
+            cooldown[model] = time.time() + 60
             continue
         if reply:
             print(f"AI model: {model}")
