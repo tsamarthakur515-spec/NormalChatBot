@@ -1,4 +1,5 @@
 import html
+import random
 import re
 import time
 from collections import defaultdict, deque
@@ -6,7 +7,7 @@ from datetime import datetime, timedelta
 
 from pyrogram import filters
 from pyrogram.enums import ChatMemberStatus, ChatMembersFilter, MessageEntityType, ParseMode
-from pyrogram.types import ChatPermissions, Message
+from pyrogram.types import ChatPermissions, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from NoxxNetwork import NoxxBot
 from NoxxNetwork.database import vickdb
@@ -275,21 +276,106 @@ async def show_blacklist(client, m):
     await m.reply_text(f"Blacklist: {', '.join(get_settings(m.chat.id).get('blacklist', [])) or 'khaali'}")
 
 
+# ---------- Welcome / goodbye (Rose jaisa) ----------
+MEDIA = ("photo", "video", "animation", "sticker", "document")
+BUTTON = re.compile(r"\[([^\]]+)\]\(buttonurl://(.+?)(:same)?\)")
+
+
+def to_html(value):
+    """Bold, italic, link jaisi formatting bachi rahe"""
+    if not value:
+        return ""
+    return getattr(value, "html", None) or html.escape(value, quote=False)
+
+
+def make_buttons(text):
+    rows = []
+    for label, url, same in BUTTON.findall(text):
+        url = html.unescape(url.strip())
+        if "://" not in url:
+            url = "https://" + url
+        button = InlineKeyboardButton(html.unescape(label), url=url)
+        if same and rows:
+            rows[-1].append(button)
+        else:
+            rows.append([button])
+    return BUTTON.sub("", text).strip(), InlineKeyboardMarkup(rows) if rows else None
+
+
+async def fill(client, chat, user, text):
+    def esc(value):
+        return html.escape(value or "", quote=False)
+
+    mention = f'<a href="tg://user?id={user.id}">{esc(user.first_name) or "dost"}</a>'
+    values = {
+        "name": mention,
+        "mention": mention,
+        "first": esc(user.first_name),
+        "last": esc(user.last_name),
+        "fullname": esc(" ".join(filter(None, [user.first_name, user.last_name]))),
+        "username": f"@{user.username}" if user.username else mention,
+        "id": str(user.id),
+        "chat": esc(chat.title),
+        "chatname": esc(chat.title),
+    }
+    if "{count}" in text:
+        values["count"] = str(await client.get_chat_members_count(chat.id))
+    return re.sub(r"\{(\w+)\}", lambda found: values.get(found[1], found[0]), text)
+
+
+async def send_greeting(client, m, user, kind, default=None, cfg=None):
+    cfg = get_settings(m.chat.id) if cfg is None else cfg
+    media = cfg.get(f"{kind}_media")
+    text = cfg.get(kind) or ("" if media else default or DEFAULT_TEXT[kind])
+    # %%% se alag kiye message mein se koi ek random
+    options = [part.strip() for part in text.split("%%%") if part.strip()]
+    text, markup = make_buttons(random.choice(options) if options else "")
+    text = await fill(client, m.chat, user, text)
+    if not media:
+        if text:
+            await m.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        return
+    send = getattr(m, f"reply_{media['type']}")
+    if media["type"] != "sticker":
+        await send(media["file_id"], caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        return
+    await send(media["file_id"], reply_markup=None if text else markup)
+    if text:
+        await m.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+
+
 @admin_cmd(["setwelcome", "setgoodbye"], "can_change_info")
 async def set_text(client, m):
     kind = m.command[0].lower()[3:]
-    text = arg(m)
-    if not text:
-        return await m.reply_text(f"Aise likho: /set{kind} Hi {{name}}, {{chat}}!")
-    save(m.chat.id, kind, text)
+    parts = to_html(m.text or m.caption).split(None, 1)
+    text = parts[1].strip() if len(parts) > 1 else ""
+    reply = m.reply_to_message
+    media = None
+    for holder in (reply, m):
+        for name in MEDIA:
+            item = getattr(holder, name, None)
+            if item and not media:
+                media = {"type": name, "file_id": item.file_id}
+    if reply and not text:
+        text = to_html(reply.caption or reply.text)
+    if not text and not media:
+        return await m.reply_text(
+            f"Aise likho: /set{kind} Hi {{name}}!\nYa photo/GIF/sticker pe reply karke /set{kind}"
+        )
+    new = {kind: text, f"{kind}_media": media}
+    # pehle preview: galat ho to error aayega aur save nahi hoga
+    await send_greeting(client, m, m.from_user or client.me, kind, cfg=new)
+    for key, value in new.items():
+        save(m.chat.id, key, value)
     save(m.chat.id, f"{kind}_on", True)
-    await m.reply_text(f"✅ {kind} message set ho gaya.")
+    await m.reply_text(f"✅ {kind} set ho gaya, preview bhej diya.")
 
 
-@admin_cmd(["delwelcome", "delgoodbye"], "can_change_info")
+@admin_cmd(["delwelcome", "delgoodbye", "resetwelcome", "resetgoodbye"], "can_change_info")
 async def reset_text(client, m):
-    kind = m.command[0].lower()[3:]
+    kind = re.sub(r"^(del|reset)", "", m.command[0].lower())
     save(m.chat.id, kind, "")
+    save(m.chat.id, f"{kind}_media", None)
     await m.reply_text(f"✅ {kind} message default pe aa gaya.")
 
 
@@ -297,6 +383,10 @@ async def reset_text(client, m):
 async def toggle(client, m):
     kind = m.command[0].lower()
     value = arg(m).lower()
+    if not value and kind != "antiabuse":
+        state = "on" if get_settings(m.chat.id).get(f"{kind}_on", True) else "off"
+        await m.reply_text(f"{kind} abhi {state} hai. Preview:")
+        return await send_greeting(client, m, m.from_user or client.me, kind)
     if value not in ("on", "off"):
         return await m.reply_text(f"Aise likho: /{kind} on  ya  /{kind} off")
     save(m.chat.id, f"{kind}_on", value == "on")
@@ -310,7 +400,7 @@ async def admin_help(client, m: Message):
         "/ban /unban /kick\n/mute /tmute 10m /unmute\n/warn /warns /resetwarns\n"
         "/pin /unpin /del /purge\n/lock /unlock /locks (link, forward, sticker, media)\n"
         "/antiflood 5 | off\n/addbl /rmbl /blacklist\n/antiabuse on | off\n"
-        "/welcome on | off  /setwelcome /delwelcome\n/goodbye on | off  /setgoodbye /delgoodbye"
+        "/welcome on | off  /setwelcome /resetwelcome\n/goodbye on | off  /setgoodbye /resetgoodbye"
     )
 
 
@@ -348,19 +438,23 @@ def broken_rule(m, cfg):
 
 
 async def protect(client, m: Message, new_message=True):
-    if not m.from_user or m.sender_chat:
+    anon = is_anon_admin(m)  # anonymous admin ka sender_chat group hi hota hai
+    if not anon and (not m.from_user or m.sender_chat):
         return
     cfg = get_settings(m.chat.id)
-    limit = cfg.get("flood", 0) if new_message else 0
+    limit = cfg.get("flood", 0) if new_message and not anon else 0
     abusive = cfg.get("antiabuse_on", True) and bool(ABUSE.search(m.text or m.caption or ""))
     broken = broken_rule(m, cfg)
     if not (limit or abusive or broken):
         return
+    flooding = False
     try:
-        if m.from_user.id in await admin_ids(client, m.chat.id):
-            return
-        flooding = False
-        if limit:
+        is_admin = anon or m.from_user.id in await admin_ids(client, m.chat.id)
+        if is_admin:
+            # admin ko sirf gali pe roko
+            if not abusive or (m.text or "").startswith(("/addbl", "/rmbl", "!addbl", "!rmbl")):
+                return
+        elif limit:
             times = _flood[(m.chat.id, m.from_user.id)]
             now = time.time()
             times.append(now)
@@ -375,15 +469,18 @@ async def protect(client, m: Message, new_message=True):
         return
     if flooding:
         times.clear()
-    if abusive or flooding:
-        minutes = ABUSE_MUTE_MIN if abusive else 5
-        why = "gali dene" if abusive else "flood"
-        try:
+    try:
+        if is_admin:
+            who = "ek anonymous admin" if anon else f"admin {m.from_user.mention}"
+            await client.send_message(m.chat.id, f"🚨 Dhyan do: {who} gali de raha hai. Message delete kar diya.")
+        elif abusive or flooding:
+            minutes = ABUSE_MUTE_MIN if abusive else 5
+            why = "gali dene" if abusive else "flood"
             until = datetime.now() + timedelta(minutes=minutes)
             await client.restrict_chat_member(m.chat.id, m.from_user.id, ChatPermissions(), until_date=until)
             await client.send_message(m.chat.id, f"🔇 {m.from_user.mention} {why} ki wajah se {minutes} min mute.")
-        except Exception as e:
-            print(f"Mute error: {e}")
+    except Exception as e:
+        print(f"Mute/notify error: {e}")
     m.stop_propagation()  # delete hue message pe chatbot reply na kare
 
 
@@ -398,14 +495,10 @@ async def protect_edited(client, m: Message):
 
 
 # ---------- Join / leave ----------
-async def announce(m, user, kind, default=None):
-    cfg = get_settings(m.chat.id)
-    if user.is_bot or not cfg.get(f"{kind}_on", True):
+async def announce(client, m, user, kind, default=None):
+    if user.is_bot or not get_settings(m.chat.id).get(f"{kind}_on", True):
         return
-    text = cfg.get(kind) or default or DEFAULT_TEXT[kind]
-    name = f'<a href="tg://user?id={user.id}">{html.escape(user.first_name or "dost")}</a>'
-    out = html.escape(text, quote=False).replace("{chat}", html.escape(m.chat.title or ""))
-    await m.reply_text(out.replace("{name}", name), parse_mode=ParseMode.HTML)
+    await send_greeting(client, m, user, kind, default)
 
 
 # group=-3: start.py wali start photo naye members ko na jaye
@@ -415,7 +508,7 @@ async def welcome(client, m: Message):
         return  # bot khud add hua: start.py ka message chalne do
     try:
         for user in m.new_chat_members:
-            await announce(m, user, "welcome")
+            await announce(client, m, user, "welcome")
     except Exception as e:
         print(f"Welcome error: {e}")
     m.stop_propagation()
@@ -427,4 +520,4 @@ async def goodbye(client, m: Message):
     if user.id == client.me.id:
         return
     removed = m.from_user and m.from_user.id != user.id
-    await announce(m, user, "goodbye", "🚫 {name} ko {chat} se hata diya gaya." if removed else None)
+    await announce(client, m, user, "goodbye", "🚫 {name} ko {chat} se hata diya gaya." if removed else None)
