@@ -1,74 +1,42 @@
-import importlib.util
-import logging
-import sys
-import time
-from pathlib import Path
+from typing import Callable
 
-from motor.motor_asyncio import AsyncIOMotorClient as MongoCli
-from pyrogram import Client
-from pyrogram.enums import ParseMode
+from pyrogram.enums import ChatMemberStatus
+from pyrogram.types import Message
 
-import config
+from NoxxNetwork import OWNER, NoxxBot
 
 
-def _load_pyrogram_emoji_shim():
-    """kurigram (requirements.txt) doesn't ship pyrogram.emoji like the old
-    'pyrogram' package did. Abg needs it (`from pyrogram.emoji import *`),
-    so load the vendored copy (NoxxNetwork/vendor/pyrogram_emoji.py) and
-    register it as pyrogram.emoji before Abg gets imported."""
-    if "pyrogram.emoji" in sys.modules:
-        return
-    shim_path = Path(__file__).resolve().parent / "vendor" / "pyrogram_emoji.py"
-    if not shim_path.exists():
-        return
-    import pyrogram  # ensure the parent package is loaded first
+def is_admins(func: Callable) -> Callable:
+    async def non_admin(c: NoxxBot, m: Message):
+        if m.from_user.id == OWNER:
+            return await func(c, m)
 
-    spec = importlib.util.spec_from_file_location("pyrogram.emoji", shim_path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    sys.modules["pyrogram.emoji"] = module
-    setattr(pyrogram, "emoji", module)
+        admin = await c.get_chat_member(m.chat.id, m.from_user.id)
+        if admin.status in [ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR]:
+            return await func(c, m)
+
+    return non_admin
 
 
-_load_pyrogram_emoji_shim()
+async def no_preview(coro: Callable, *args, **kwargs):
+    """Link preview disable karo, chahe installed pyrogram/kurigram build
+    `disable_web_page_preview` lega ya naya `link_preview_options`.
+    Purani kwarg try karo, fir nayi, fir bina kisi ke bhi call kar do
+    (crash hone se behtar hai preview dikh jaye)."""
+    try:
+        return await coro(*args, disable_web_page_preview=True, **kwargs)
+    except TypeError:
+        pass
+    try:
+        from pyrogram.types import LinkPreviewOptions
 
-from Abg import patch
-
-logging.basicConfig(
-    format="[%(asctime)s - %(levelname)s] - %(name)s - %(message)s",
-    datefmt="%d-%b-%y %H:%M:%S",
-    handlers=[logging.FileHandler("log.txt"), logging.StreamHandler()],
-    level=logging.INFO,
-)
-
-logging.getLogger("pyrogram").setLevel(logging.ERROR)
-LOGGER = logging.getLogger(__name__)
-boot = time.time()
-mongo = MongoCli(config.MONGO_URL)
-db = mongo.Anonymous
-OWNER = config.OWNER_ID
-
-class NoxxBot(Client):
-    def __init__(self):
-        super().__init__(
-            name="NoxxBot",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            lang_code="en",
-            bot_token=config.BOT_TOKEN,
-            in_memory=True,
-            parse_mode=ParseMode.DEFAULT,
+        return await coro(
+            *args, link_preview_options=LinkPreviewOptions(is_disabled=True), **kwargs
         )
-
-    async def start(self):
-        await super().start()
-        self.id = self.me.id
-        self.name = self.me.first_name + " " + (self.me.last_name or "")
-        self.username = self.me.username
-        self.mention = self.me.mention
-
-    async def stop(self):
-        await super().stop()
+    except TypeError:
+        pass
+    return await coro(*args, **kwargs)
 
 
-NoxxBot = NoxxBot()
+from .inline import *
+from .read import *
