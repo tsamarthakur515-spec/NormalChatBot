@@ -26,7 +26,6 @@ HELP_READ = f"""
 TOOLS_DATA_READ = f"""
 🛠️ <b><u>ᴛᴏᴏʟs ғᴏʀ {NoxxBot.name}</u></b>
 {LINE}
-<b>📂 /repo</b> → ɢᴇᴛ sᴏᴜʀᴄᴇ ᴄᴏᴅᴇ
 <b>📡 /ping</b> → ᴄʜᴇᴄᴋ ᴘɪɴɢ
 <b>🆔 /id</b> → ɢᴇᴛ ᴜsᴇʀ ɪᴅ, ᴄʜᴀᴛ ɪᴅ & ᴍᴇssᴀɢᴇ ɪᴅ
 {LINE}
