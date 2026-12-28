@@ -108,33 +108,29 @@ def convert(message, entities):
     return "".join(parts), result or None
 
 
-def write_quote(self, *args):
-    """Library quote ka purana code bhejti hai, isliye naya (0xF1CCAAAC) bhejo"""
-    return b"".join(n.to_bytes(4, "little") for n in (0xF1CCAAAC, 0, self.offset, self.length))
+# Pehle (pyrogram==2.0.106) blockquote ko manually raw TL bytes bana kar bhejte the,
+# jisse Telegram server kabhi-kabhi silently drop kar deta tha (koi error nahi, bas
+# quote nahi dikhta tha). Ab kurigram (requirements.txt) use ho raha hai, jo
+# `<blockquote expandable>` HTML tag ko khud parse karke sahi entity banata hai —
+# isliye ab sirf text ko tag mein wrap karna kaafi hai, koi raw TL hack nahi chahiye.
+QUOTE_SKIP = re.compile(r"<blockquote|<pre\b|```", re.I)
 
 
-raw.types.MessageEntityBlockquote.write = write_quote
-
-
-def add_quote(result):
-    """Poore message ko quote box mein daalo (code block wale message chhod kar)"""
-    message, entities = result["message"], result["entities"] or []
-    skip = (raw.types.MessageEntityBlockquote, raw.types.MessageEntityPre)
-    if not message.strip():
-        print("DEBUG quote: skipped (empty message)")
-        return result
-    if any(isinstance(e, skip) for e in entities):
-        print("DEBUG quote: skipped (already has blockquote/pre)")
-        return result
-    quote = raw.types.MessageEntityBlockquote(offset=0, length=u16(message))
-    print(f"DEBUG quote: ADDED blockquote entity, offset=0 length={u16(message)}")
-    return {"message": message, "entities": [quote, *entities]}
+def wrap_quote(text):
+    """Poore message ko native expandable quote box mein wrap karo
+    (khaali message ya pehle se quote/code wale message chhod kar)"""
+    if not text or not str(text).strip():
+        return text
+    if QUOTE_SKIP.search(str(text)):
+        return text
+    return f"<blockquote expandable>{text}</blockquote>"
 
 
 original_parse = NoxxBot.parser.parse
 
 
 async def premium_parse(text, mode=None):
+    text = wrap_quote(text)
     result = await original_parse(text, mode)
     try:
         if EMOJI.search(result["message"]):
@@ -147,10 +143,6 @@ async def premium_parse(text, mode=None):
                 result = {"message": message, "entities": entities}
     except Exception as e:
         print(f"Emoji error: {e}")
-    try:
-        result = add_quote(result)
-    except Exception as e:
-        print(f"Quote error: {e}")
     return result
 
 
