@@ -1,6 +1,7 @@
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 from NoxxNetwork import NoxxBot
+from NoxxNetwork.modules.helpers import no_preview
 
 
 @NoxxBot.on_cmd("id")
@@ -43,8 +44,8 @@ async def getid(client, message):
     if reply and reply.sender_chat:
         text += f"🏷️ Replied Chat/Channel ID: <code>{reply.sender_chat.id}</code>"
 
-    await message.reply_text(
+    await no_preview(
+        message.reply_text,
         text,
-        disable_web_page_preview=True,
         parse_mode=ParseMode.HTML,
     )
