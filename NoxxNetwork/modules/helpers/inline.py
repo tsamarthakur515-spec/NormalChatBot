@@ -4,127 +4,148 @@ from config import SUPPORT_GRP, UPDATE_CHNL
 from NoxxNetwork import OWNER
 from NoxxNetwork import NoxxBot
 
+# kurigram (requirements.txt) supports real colored inline buttons via
+# ButtonStyle (PRIMARY/SUCCESS/DANGER). Fallback to a plain button if the
+# installed library build doesn't support it, so the bot never crashes.
+try:
+    from pyrogram.enums import ButtonStyle
+
+    _PRIMARY = ButtonStyle.PRIMARY
+    _SUCCESS = ButtonStyle.SUCCESS
+    _DANGER = ButtonStyle.DANGER
+except Exception:
+    _PRIMARY = _SUCCESS = _DANGER = None
+
+
+def _btn(text: str, style=None, **kwargs) -> InlineKeyboardButton:
+    if style is not None:
+        try:
+            return InlineKeyboardButton(text, style=style, **kwargs)
+        except TypeError:
+            pass
+    return InlineKeyboardButton(text, **kwargs)
+
+
 DEV_OP = [
     [
-        InlineKeyboardButton(text="👑 ᴏᴡɴᴇʀ", user_id=OWNER),
-        InlineKeyboardButton(text="💬 sᴜᴘᴘᴏʀᴛ", url=f"https://t.me/{SUPPORT_GRP}"),
+        _btn("👑 ᴏᴡɴᴇʀ", _PRIMARY, user_id=OWNER),
+        _btn("💬 sᴜᴘᴘᴏʀᴛ", _SUCCESS, url=f"https://t.me/{SUPPORT_GRP}"),
     ],
     [
-        InlineKeyboardButton(
-            text="➕ ᴀᴅᴅ ᴍᴇ ʙᴀʙʏ",
+        _btn(
+            "➕ ᴀᴅᴅ ᴍᴇ ʙᴀʙʏ",
+            _PRIMARY,
             url=f"https://t.me/{NoxxBot.username}?startgroup=true",
         ),
     ],
     [
-        InlineKeyboardButton(text="📜 ʜᴇʟᴘ & ᴄᴍᴅs", callback_data="HELP"),
+        _btn("📜 ʜᴇʟᴘ & ᴄᴍᴅs", _SUCCESS, callback_data="HELP"),
     ],
     [
-        InlineKeyboardButton(text="🔗 sᴏᴜʀᴄᴇ", callback_data="SOURCE"),
-        InlineKeyboardButton(text="ℹ️ ᴀʙᴏᴜᴛ", callback_data="ABOUT"),
+        _btn("🔗 sᴏᴜʀᴄᴇ", _PRIMARY, callback_data="SOURCE"),
+        _btn("ℹ️ ᴀʙᴏᴜᴛ", _PRIMARY, callback_data="ABOUT"),
     ],
 ]
 
 PNG_BTN = [
     [
-        InlineKeyboardButton(
-            text="➕ ᴀᴅᴅ ᴍᴇ ʙᴀʙʏ",
+        _btn(
+            "➕ ᴀᴅᴅ ᴍᴇ ʙᴀʙʏ",
+            _PRIMARY,
             url=f"https://t.me/{NoxxBot.username}?startgroup=true",
         ),
     ],
     [
-        InlineKeyboardButton(
-            text="❌ ᴄʟᴏsᴇ",
-            callback_data="CLOSE",
-        ),
+        _btn("❌ ᴄʟᴏsᴇ", _DANGER, callback_data="CLOSE"),
     ],
 ]
 
 
 BACK = [
     [
-        InlineKeyboardButton(text="🔙 ʙᴀᴄᴋ", callback_data="BACK"),
+        _btn("🔙 ʙᴀᴄᴋ", _PRIMARY, callback_data="BACK"),
     ],
 ]
 
 
 HELP_BTN = [
     [
-        InlineKeyboardButton(text="🤖 ᴄʜᴀᴛʙᴏᴛ", callback_data="CHATBOT_CMD"),
-        InlineKeyboardButton(text="🛠️ ᴛᴏᴏʟs", callback_data="TOOLS_DATA"),
+        _btn("🤖 ᴄʜᴀᴛʙᴏᴛ", _SUCCESS, callback_data="CHATBOT_CMD"),
+        _btn("🛠️ ᴛᴏᴏʟs", _SUCCESS, callback_data="TOOLS_DATA"),
     ],
     [
-        InlineKeyboardButton(text="🔙 ʙᴀᴄᴋ", callback_data="BACK"),
-        InlineKeyboardButton(text="❌ ᴄʟᴏsᴇ", callback_data="CLOSE"),
+        _btn("🔙 ʙᴀᴄᴋ", _PRIMARY, callback_data="BACK"),
+        _btn("❌ ᴄʟᴏsᴇ", _DANGER, callback_data="CLOSE"),
     ],
 ]
 
 
 CLOSE_BTN = [
     [
-        InlineKeyboardButton(text="❌ ᴄʟᴏsᴇ", callback_data="CLOSE"),
+        _btn("❌ ᴄʟᴏsᴇ", _DANGER, callback_data="CLOSE"),
     ],
 ]
 
 
 CHATBOT_ON = [
     [
-        InlineKeyboardButton(text="✅ ᴇɴᴀʙʟᴇ", callback_data=f"addchat"),
-        InlineKeyboardButton(text="🚫 ᴅɪsᴀʙʟᴇ", callback_data=f"rmchat"),
+        _btn("✅ ᴇɴᴀʙʟᴇ", _SUCCESS, callback_data="addchat"),
+        _btn("🚫 ᴅɪsᴀʙʟᴇ", _DANGER, callback_data="rmchat"),
     ],
 ]
 
 
 MUSIC_BACK_BTN = [
     [
-        InlineKeyboardButton(text="🔜 sᴏᴏɴ", callback_data=f"soom"),
+        _btn("🔜 sᴏᴏɴ", _PRIMARY, callback_data="soom"),
     ],
 ]
 
 S_BACK = [
     [
-        InlineKeyboardButton(text="🔙 ʙᴀᴄᴋ", callback_data="SBACK"),
-        InlineKeyboardButton(text="❌ ᴄʟᴏsᴇ", callback_data="CLOSE"),
+        _btn("🔙 ʙᴀᴄᴋ", _PRIMARY, callback_data="SBACK"),
+        _btn("❌ ᴄʟᴏsᴇ", _DANGER, callback_data="CLOSE"),
     ],
 ]
 
 
 CHATBOT_BACK = [
     [
-        InlineKeyboardButton(text="🔙 ʙᴀᴄᴋ", callback_data="CHATBOT_BACK"),
-        InlineKeyboardButton(text="❌ ᴄʟᴏsᴇ", callback_data="CLOSE"),
+        _btn("🔙 ʙᴀᴄᴋ", _PRIMARY, callback_data="CHATBOT_BACK"),
+        _btn("❌ ᴄʟᴏsᴇ", _DANGER, callback_data="CLOSE"),
     ],
 ]
 
 
 HELP_START = [
     [
-        InlineKeyboardButton(text="📖 ʜᴇʟᴘ", callback_data="HELP"),
-        InlineKeyboardButton(text="❌ ᴄʟᴏsᴇ", callback_data="CLOSE"),
+        _btn("📖 ʜᴇʟᴘ", _SUCCESS, callback_data="HELP"),
+        _btn("❌ ᴄʟᴏsᴇ", _DANGER, callback_data="CLOSE"),
     ],
 ]
 
 
 HELP_BUTN = [
     [
-        InlineKeyboardButton(
-            text="📖 ʜᴇʟᴘ", url=f"https://t.me/{NoxxBot.username}?start=help"
+        _btn(
+            "📖 ʜᴇʟᴘ", _SUCCESS, url=f"https://t.me/{NoxxBot.username}?start=help"
         ),
-        InlineKeyboardButton(text="❌ ᴄʟᴏsᴇ", callback_data="CLOSE"),
+        _btn("❌ ᴄʟᴏsᴇ", _DANGER, callback_data="CLOSE"),
     ],
 ]
 
 
 ABOUT_BTN = [
     [
-        InlineKeyboardButton(text="💬 sᴜᴘᴘᴏʀᴛ", url=f"https://t.me/{SUPPORT_GRP}"),
-        InlineKeyboardButton(text="📖 ʜᴇʟᴘ", callback_data="HELP"),
+        _btn("💬 sᴜᴘᴘᴏʀᴛ", _SUCCESS, url=f"https://t.me/{SUPPORT_GRP}"),
+        _btn("📖 ʜᴇʟᴘ", _SUCCESS, callback_data="HELP"),
     ],
     [
-        InlineKeyboardButton(text="👑 ᴏᴡɴᴇʀ", user_id=OWNER),
-        InlineKeyboardButton(text="🔗 sᴏᴜʀᴄᴇ", callback_data="SOURCE"),
+        _btn("👑 ᴏᴡɴᴇʀ", _PRIMARY, user_id=OWNER),
+        _btn("🔗 sᴏᴜʀᴄᴇ", _PRIMARY, callback_data="SOURCE"),
     ],
     [
-        InlineKeyboardButton(text="📢 ᴜᴘᴅᴀᴛᴇs", url=f"https://t.me/{UPDATE_CHNL}"),
-        InlineKeyboardButton(text="🔙 ʙᴀᴄᴋ", callback_data="BACK"),
+        _btn("📢 ᴜᴘᴅᴀᴛᴇs", _PRIMARY, url=f"https://t.me/{UPDATE_CHNL}"),
+        _btn("🔙 ʙᴀᴄᴋ", _PRIMARY, callback_data="BACK"),
     ],
 ]
