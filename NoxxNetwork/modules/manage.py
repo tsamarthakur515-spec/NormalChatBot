@@ -18,6 +18,25 @@ PREFIX = ["/", "!"]
 ADMINS = (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR)
 LOCKS = ("link", "forward", "sticker", "media")
 WARN_LIMIT = 3
+ABUSE_MUTE_MIN = 10  # gali pe kitne minute mute
+
+DEFAULT_TEXT = {
+    "welcome": "👋 Welcome {name}! {chat} mein swagat hai.",
+    "goodbye": "🚶 {name} ne {chat} chhod diya.",
+}
+
+# Gali list: zaroorat ho to yahan words jodo/hatao
+ABUSE_WORDS = [
+    "madarchod", "behenchod", "bhenchod", "bhosdike", "bhosdi", "bsdk", "mc", "bc",
+    "chutiya", "chutiye", "gandu", "gaandu", "lodu", "lauda", "lavda", "randi", "harami",
+    "fuck", "fucking", "fucker", "motherfucker", "bitch", "asshole", "bastard",
+    "मादरचोद", "बहनचोद", "भोसडीके", "चूतिया", "गांडू", "रंडी",
+]
+# repeat wale akshar bhi pakde (chutiyaaa), par poore word hi match ho
+ABUSE = re.compile(
+    r"(?<!\w)(?:" + "|".join("".join(re.escape(c) + "+" for c in w) for w in ABUSE_WORDS) + r")(?!\w)",
+    re.I,
+)
 
 _settings = {}  # chat_id -> settings (har message pe DB na chhedna pade)
 _admins = {}  # chat_id -> (time, admin ids)
@@ -256,13 +275,32 @@ async def show_blacklist(client, m):
     await m.reply_text(f"Blacklist: {', '.join(get_settings(m.chat.id).get('blacklist', [])) or 'khaali'}")
 
 
-@admin_cmd(["setwelcome", "delwelcome"], "can_change_info")
-async def set_welcome(client, m):
-    text = arg(m) if m.command[0].lower() == "setwelcome" else ""
-    if m.command[0].lower() == "setwelcome" and not text:
-        return await m.reply_text("Aise likho: /setwelcome Welcome {name}, {chat} mein!")
-    save(m.chat.id, "welcome", text)
-    await m.reply_text("✅ Welcome " + ("set ho gaya." if text else "band."))
+@admin_cmd(["setwelcome", "setgoodbye"], "can_change_info")
+async def set_text(client, m):
+    kind = m.command[0].lower()[3:]
+    text = arg(m)
+    if not text:
+        return await m.reply_text(f"Aise likho: /set{kind} Hi {{name}}, {{chat}}!")
+    save(m.chat.id, kind, text)
+    save(m.chat.id, f"{kind}_on", True)
+    await m.reply_text(f"✅ {kind} message set ho gaya.")
+
+
+@admin_cmd(["delwelcome", "delgoodbye"], "can_change_info")
+async def reset_text(client, m):
+    kind = m.command[0].lower()[3:]
+    save(m.chat.id, kind, "")
+    await m.reply_text(f"✅ {kind} message default pe aa gaya.")
+
+
+@admin_cmd(["welcome", "goodbye", "antiabuse"], "can_change_info")
+async def toggle(client, m):
+    kind = m.command[0].lower()
+    value = arg(m).lower()
+    if value not in ("on", "off"):
+        return await m.reply_text(f"Aise likho: /{kind} on  ya  /{kind} off")
+    save(m.chat.id, f"{kind}_on", value == "on")
+    await m.reply_text(f"✅ {kind} {value}.")
 
 
 @NoxxBot.on_message(filters.command("adminhelp", PREFIX))
@@ -271,7 +309,8 @@ async def admin_help(client, m: Message):
         "🛡 **Admin commands**\n\n"
         "/ban /unban /kick\n/mute /tmute 10m /unmute\n/warn /warns /resetwarns\n"
         "/pin /unpin /del /purge\n/lock /unlock /locks (link, forward, sticker, media)\n"
-        "/antiflood 5 | off\n/addbl /rmbl /blacklist\n/setwelcome /delwelcome"
+        "/antiflood 5 | off\n/addbl /rmbl /blacklist\n/antiabuse on | off\n"
+        "/welcome on | off  /setwelcome /delwelcome\n/goodbye on | off  /setgoodbye /delgoodbye"
     )
 
 
@@ -313,7 +352,9 @@ async def protect(client, m: Message, new_message=True):
         return
     cfg = get_settings(m.chat.id)
     limit = cfg.get("flood", 0) if new_message else 0
-    if not (cfg.get("locks") or cfg.get("blacklist") or limit):
+    abusive = cfg.get("antiabuse_on", True) and bool(ABUSE.search(m.text or m.caption or ""))
+    broken = broken_rule(m, cfg)
+    if not (limit or abusive or broken):
         return
     try:
         if m.from_user.id in await admin_ids(client, m.chat.id):
@@ -326,17 +367,23 @@ async def protect(client, m: Message, new_message=True):
             while times and now - times[0] > 10:
                 times.popleft()
             flooding = len(times) >= limit
-        if flooding:
-            times.clear()
-            until = datetime.now() + timedelta(minutes=5)
-            await client.restrict_chat_member(m.chat.id, m.from_user.id, ChatPermissions(), until_date=until)
-            await client.send_message(m.chat.id, f"🌊 {m.from_user.mention} flood ki wajah se 5 min mute.")
-        elif not broken_rule(m, cfg):
+        if not (flooding or abusive or broken):
             return
         await m.delete()
     except Exception as e:
         print(f"Protect error: {e}")
         return
+    if flooding:
+        times.clear()
+    if abusive or flooding:
+        minutes = ABUSE_MUTE_MIN if abusive else 5
+        why = "gali dene" if abusive else "flood"
+        try:
+            until = datetime.now() + timedelta(minutes=minutes)
+            await client.restrict_chat_member(m.chat.id, m.from_user.id, ChatPermissions(), until_date=until)
+            await client.send_message(m.chat.id, f"🔇 {m.from_user.mention} {why} ki wajah se {minutes} min mute.")
+        except Exception as e:
+            print(f"Mute error: {e}")
     m.stop_propagation()  # delete hue message pe chatbot reply na kare
 
 
@@ -350,14 +397,34 @@ async def protect_edited(client, m: Message):
     await protect(client, m, new_message=False)
 
 
-@NoxxBot.on_message(filters.new_chat_members, group=8)
-async def welcome(client, m: Message):
-    text = get_settings(m.chat.id).get("welcome")
-    if not text:
+# ---------- Join / leave ----------
+async def announce(m, user, kind, default=None):
+    cfg = get_settings(m.chat.id)
+    if user.is_bot or not cfg.get(f"{kind}_on", True):
         return
-    for user in m.new_chat_members:
-        if user.is_bot:
-            continue
-        name = f'<a href="tg://user?id={user.id}">{html.escape(user.first_name or "dost")}</a>'
-        out = html.escape(text, quote=False).replace("{chat}", html.escape(m.chat.title or ""))
-        await m.reply_text(out.replace("{name}", name), parse_mode=ParseMode.HTML)
+    text = cfg.get(kind) or default or DEFAULT_TEXT[kind]
+    name = f'<a href="tg://user?id={user.id}">{html.escape(user.first_name or "dost")}</a>'
+    out = html.escape(text, quote=False).replace("{chat}", html.escape(m.chat.title or ""))
+    await m.reply_text(out.replace("{name}", name), parse_mode=ParseMode.HTML)
+
+
+# group=-3: start.py wali start photo naye members ko na jaye
+@NoxxBot.on_message(filters.new_chat_members, group=-3)
+async def welcome(client, m: Message):
+    if any(u.id == client.me.id for u in m.new_chat_members):
+        return  # bot khud add hua: start.py ka message chalne do
+    try:
+        for user in m.new_chat_members:
+            await announce(m, user, "welcome")
+    except Exception as e:
+        print(f"Welcome error: {e}")
+    m.stop_propagation()
+
+
+@NoxxBot.on_message(filters.left_chat_member, group=8)
+async def goodbye(client, m: Message):
+    user = m.left_chat_member
+    if user.id == client.me.id:
+        return
+    removed = m.from_user and m.from_user.id != user.id
+    await announce(m, user, "goodbye", "🚫 {name} ko {chat} se hata diya gaya." if removed else None)
