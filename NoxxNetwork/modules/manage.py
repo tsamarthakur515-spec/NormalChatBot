@@ -3,6 +3,7 @@ import random
 import re
 import time
 from collections import defaultdict, deque
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 from pyrogram import filters
@@ -42,6 +43,21 @@ ABUSE = re.compile(
 _settings = {}  # chat_id -> settings (har message pe DB na chhedna pade)
 _admins = {}  # chat_id -> (time, admin ids)
 _flood = defaultdict(deque)
+
+# welcome pe quote nahi: sirf us waqt blockquote hata do, baaki jagah quote rahega
+_no_quote = ContextVar("no_quote", default=False)
+_parse = NoxxBot.parser.parse
+
+
+async def parse_maybe_without_quote(*args, **kwargs):
+    result = await _parse(*args, **kwargs)
+    if _no_quote.get() and result.get("entities"):
+        kept = [e for e in result["entities"] if type(e).__name__ != "MessageEntityBlockquote"]
+        result = {**result, "entities": kept or None}
+    return result
+
+
+NoxxBot.parser.parse = parse_maybe_without_quote
 
 
 def get_settings(chat_id):
@@ -324,6 +340,14 @@ async def fill(client, chat, user, text):
 
 
 async def send_greeting(client, m, user, kind, default=None, cfg=None):
+    token = _no_quote.set(kind == "welcome")
+    try:
+        await _send_greeting(client, m, user, kind, default, cfg)
+    finally:
+        _no_quote.reset(token)
+
+
+async def _send_greeting(client, m, user, kind, default, cfg):
     cfg = get_settings(m.chat.id) if cfg is None else cfg
     media = cfg.get(f"{kind}_media")
     text = cfg.get(kind) or ("" if media else default or DEFAULT_TEXT[kind])
