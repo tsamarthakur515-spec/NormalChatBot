@@ -50,8 +50,17 @@ async def chaton_(_, m: Message):
 
 
 AI_KEY = os.getenv("GEMINI_API_KEY")
-AI_MODEL = os.getenv("AI_MODEL", "gemini-3.5-flash-lite")
+AI_MODEL = os.getenv("AI_MODEL", "gemini-helium")
 AI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+# Sabse achha pehle; limit khatam ya error ho to agla
+AI_MODELS = list(dict.fromkeys([
+    AI_MODEL,
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemma-4-31b-it",
+    "gemma-4-26b-a4b-it",
+]))
 history = defaultdict(lambda: deque(maxlen=8))  # har chat ki pichhli baatein
 
 
@@ -71,24 +80,32 @@ def ask_ai(chat_id, bot_name, text):
     )
     user = {"role": "user", "content": text}
     messages = [{"role": "system", "content": system}, *history[chat_id], user]
-    try:
-        r = requests.post(
-            AI_URL,
-            headers={"Authorization": f"Bearer {AI_KEY}"},
-            json={"model": AI_MODEL, "messages": messages},
-            timeout=20,
-        )
-        if not r.ok:
-            ai_error = f"{r.status_code}: {r.text.replace(AI_KEY, '***')[:300]}"
-            print(f"AI error {ai_error}")
-            return None
-        reply = r.json()["choices"][0]["message"]["content"].strip()[:4000]
-    except Exception as e:
-        ai_error = str(e).replace(AI_KEY, "***")[:300]
-        print(f"AI error: {ai_error}")
-        return None
-    history[chat_id].extend([user, {"role": "assistant", "content": reply}])
-    return reply
+    for model in AI_MODELS:
+        body = {"model": model, "messages": messages}
+        if model in ("gemini-helium", "gemini-4-hydrogen"):
+            body["reasoning_effort"] = "low"  # chat mein jaldi jawab
+        try:
+            r = requests.post(
+                AI_URL,
+                headers={"Authorization": f"Bearer {AI_KEY}"},
+                json=body,
+                timeout=20,
+            )
+            if not r.ok:
+                ai_error = f"{model} {r.status_code}: {r.text.replace(AI_KEY, '***')[:300]}"
+                print(f"AI error {ai_error}")
+                continue
+            reply = r.json()["choices"][0]["message"]["content"]
+            reply = re.sub(r"<thought>.*?</thought>", "", reply, flags=re.S).strip()[:4000]
+        except Exception as e:
+            ai_error = f"{model}: {str(e).replace(AI_KEY, '***')[:300]}"
+            print(f"AI error: {ai_error}")
+            continue
+        if reply:
+            print(f"AI model: {model}")
+            history[chat_id].extend([user, {"role": "assistant", "content": reply}])
+            return reply
+    return None
 
 
 async def get_reply(client, message, text):
