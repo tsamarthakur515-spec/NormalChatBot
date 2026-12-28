@@ -17,16 +17,17 @@ from NoxxNetwork.modules.helpers import (
     SOURCE_READ,
     START,
     TOOLS_DATA_READ,
+    no_preview,
 )
 
 
 @NoxxBot.on_callback_query()
 async def cb_handler(_, query: CallbackQuery):
     if query.data == "HELP":
-        await query.message.edit_text(
+        await no_preview(
+            query.message.edit_text,
             text=HELP_READ,
             reply_markup=InlineKeyboardMarkup(HELP_BTN),
-            disable_web_page_preview=True,
         )
     elif query.data == "CLOSE":
         await query.message.delete()
@@ -37,16 +38,16 @@ async def cb_handler(_, query: CallbackQuery):
             reply_markup=InlineKeyboardMarkup(DEV_OP),
         )
     elif query.data == "SOURCE":
-        await query.message.edit(
+        await no_preview(
+            query.message.edit,
             text=SOURCE_READ,
             reply_markup=InlineKeyboardMarkup(BACK),
-            disable_web_page_preview=True,
         )
     elif query.data == "ABOUT":
-        await query.message.edit(
+        await no_preview(
+            query.message.edit,
             text=ABOUT_READ,
             reply_markup=InlineKeyboardMarkup(ABOUT_BTN),
-            disable_web_page_preview=True,
         )
     elif query.data == "ADMINS":
         await query.message.edit(
