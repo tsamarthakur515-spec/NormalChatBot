@@ -39,6 +39,18 @@ BASIC = [
 # Jab jawab pata na ho
 FALLBACK = ["Hmm 🤔", "Achha, aur batao", "Samjhi nahi, thoda aur batao na"]
 
+# Ye words kisi bhi group mein likhoge to bot HAMESHA reply karega
+# (mention/reply ki zaroorat nahi, random chance bhi skip ho jaata hai)
+GREETING_WORDS = {
+    "hi", "hii", "hiii", "hello", "helo", "hlo", "hey", "heyy",
+    "namaste", "namaskar", "yo", "oye",
+}
+
+# Baaki normal messages par bot kitni baar (bina mention/reply ke) khud se
+# baat mein kood jaayega — chaaho to yahi 2 number badal do
+AMBIENT_TEXT_CHANCE = 0.15
+AMBIENT_STICKER_CHANCE = 0.05
+
 
 @NoxxBot.on_cmd("chatbot", group_only=True)
 @adminsOnly("can_delete_messages")
@@ -210,8 +222,9 @@ async def chatbot_universal(client: Client, message: Message):
             return
         direct = True
     else:
-        direct = mention in text.lower() or "bot" in text.lower()
-        chance = 0.05 if message.sticker else 0.10
+        is_greeting = clean(text) in GREETING_WORDS
+        direct = is_greeting or mention in text.lower() or "bot" in text.lower()
+        chance = AMBIENT_STICKER_CHANCE if message.sticker else AMBIENT_TEXT_CHANCE
         if not direct and random.random() > chance:
             return
 
